@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  clinical-rag-api:
+    build: .
+    container_name: clinical_rag_api
+    ports:
+      - "8000:8000"
+    environment:
+      # Tell the Python app where to find the Ollama service
+      - OLLAMA_HOST=http://ollama:11434
+      # Default model to use
+      - OLLAMA_MODEL=biomistral
+    depends_on:
+      - ollama
+    restart: always
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: clinical_rag_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      # Persistent volume to store model weights so they are not re-downloaded on every start
+      - ollama_data:/root/.ollama
+    restart: always
+
+  # Auto-pull models when Ollama starts
+  ollama-model-puller:
+    image: curlimages/curl:latest
+    container_name: clinical_rag_model_puller
+    depends_on:
+      - ollama
+    command: >
+      sh -c "
+        echo 'Waiting for Ollama to boot...' &&
+        sleep 5 &&
+        echo 'Pulling qwen2.5:0.5b (fast fallback model)...' &&
+        curl -s -X POST http://ollama:11434/api/pull -d '{\"name\": \"qwen2.5:0.5b\"}' &&
+        echo 'Pulling biomistral (primary clinical model)...' &&
+        curl -s -X POST http://ollama:11434/api/pull -d '{\"name\": \"biomistral\"}' &&
+        echo 'Models pulled successfully!'
+      "
+
+volumes:
+  ollama_data:
